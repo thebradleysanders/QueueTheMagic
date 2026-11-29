@@ -40,6 +40,14 @@ public class ShowConfig {
     /// <summary>FPP sequence played once when the show closes. Empty = none.</summary>
     public string CloseSequence { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Idle playlists: a static look (candy cane, warm white...) that plays during the season while the
+    /// show is closed, chosen per day of the week. JSON: [{day,enabled,playlist,type,start,startOffset,end,endOffset}],
+    /// type is "playlist" (an FPP playlist) or "sequence" (one sequence, looped).
+    /// </summary>
+    public bool IdleEnabled { get; set; } = false;
+    public string IdleScheduleJson { get; set; } = "[]";
+
     // Queue / Rate limiting
     public int MaxSongsPerWindow { get; set; } = 3;
     public int RateLimitWindowMinutes { get; set; } = 60;

@@ -165,8 +165,14 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
 
     // Creates a temporary single-song playlist and starts it.
     // FPP's /api/sequence/{name}/start is for overlay sequences only, main playback requires a playlist.
-    public async Task<bool> StartSequenceAsync(string sequenceName, string mediaName = "", IReadOnlyList<JsonElement>? leadIn = null) {
-        const string TempPlaylist = "xlq_current";
+    public const string IdlePlaylist = "xlq_idle";
+
+    /// <summary>Loops one sequence forever in its own temp playlist (an idle look).</summary>
+    public Task<bool> StartLoopingSequenceAsync(string sequenceName, string mediaName = "") =>
+        StartSequenceAsync(sequenceName, mediaName, null, IdlePlaylist, repeat: true);
+
+    public async Task<bool> StartSequenceAsync(string sequenceName, string mediaName = "", IReadOnlyList<JsonElement>? leadIn = null,
+        string tempPlaylist = "xlq_current", bool repeat = false) {
 
         // Ensure .fseq extension, /api/sequence list omits it but FPP playlist entries require it
         if (!sequenceName.EndsWith(".fseq", StringComparison.OrdinalIgnoreCase))
@@ -181,8 +187,8 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
             duration = 0
         };
         var payload = JsonSerializer.Serialize(new {
-            name = TempPlaylist,
-            repeat = 0,
+            name = tempPlaylist,
+            repeat = repeat ? 1 : 0,
             loopCount = 0,
             random = 0,
             leadIn = (IEnumerable<object>?)leadIn?.Cast<object>() ?? Array.Empty<object>(),
@@ -190,13 +196,13 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
             leadOut = Array.Empty<object>()
         });
 
-        var created = await PostJsonAsync($"/api/playlist/{TempPlaylist}", payload);
+        var created = await PostJsonAsync($"/api/playlist/{tempPlaylist}", payload);
         if (created?.IsSuccessStatusCode != true) {
             logger.LogWarning("Failed to create temp playlist for '{Sequence}'", sequenceName);
             return false;
         }
 
-        return await PostThenGetAsync($"/api/playlist/{TempPlaylist}/start");
+        return await PostThenGetAsync($"/api/playlist/{tempPlaylist}/start");
     }
 
     /// <summary>
@@ -248,6 +254,16 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
     // POST (or legacy GET) /api/playlist/{name}/start
     public async Task<bool> StartPlaylistAsync(string name) {
         return await PostThenGetAsync($"/api/playlist/{Uri.EscapeDataString(name)}/start");
+    }
+
+    /// <summary>
+    /// Starts a playlist looping (its lead-in runs once, the main section repeats) whatever its own
+    /// repeat setting. Falls back to a plain start on FPP versions without the command.
+    /// </summary>
+    public async Task<bool> StartPlaylistRepeatingAsync(string name) {
+        var res = await PostCommandAsync("Start Playlist", [name, "true", "false"]);
+        if (res?.IsSuccessStatusCode == true) return true;
+        return await StartPlaylistAsync(name);
     }
 
     /// <summary>
@@ -374,7 +390,8 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
         var response = await CallAsync("/api/playlists");
         if (response?.IsSuccessStatusCode != true) return [];
         var json = await response.Content.ReadAsStringAsync();
-        try { return JsonSerializer.Deserialize<List<string>>(json, _jsonOptions) ?? []; } catch { return []; }
+        // xlq_* are this app's own temporary playlists, never something to pick or import
+        try { return (JsonSerializer.Deserialize<List<string>>(json, _jsonOptions) ?? []).Where(n => !n.StartsWith("xlq_", StringComparison.OrdinalIgnoreCase)).ToList(); } catch { return []; }
     }
 
     // GET /api/sequence → plain JSON array of names

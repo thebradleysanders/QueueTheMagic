@@ -21,7 +21,7 @@
     const cfgTab = ref('show');
     const repTab = ref('money');
     const cfgSections = [
-        { key: 'show', label: 'Show & schedule', hint: 'Season, hours, new season' },
+        { key: 'show', label: 'Show & schedule', hint: 'Season, hours, idle, new season' },
         { key: 'fpp', label: 'Falcon Player', hint: 'Connection, playlists, sequences' },
         { key: 'requests', label: 'Requests & money', hint: 'Prices, goal, limits' },
         { key: 'audience', label: 'Audience', hint: 'Friends & family, Listen live' },
@@ -71,7 +71,7 @@
     const songSaving = ref({}); // songId → bool
 
     onMounted(async () => {
-        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences()]);
+        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences(), admin.fetchFppPlaylists()]);
         editConfig.value = JSON.parse(JSON.stringify(admin.config));
         savedSnap.value = snap(editConfig.value);
         diagInterval.value = setInterval(() => admin.fetchDiagnostics(), 5000);
@@ -439,6 +439,54 @@
         const entries = scheduleEntries.value.map(e => (e.day === day ? { ...e, [field]: value } : e));
         scheduleEntries.value = entries;
     }
+
+    // Idle playlists: one static look per day, for when the show is closed
+    const hasLocation = computed(() => editConfig.value?.latitude != null && editConfig.value?.longitude != null && editConfig.value?.latitude !== '' && editConfig.value?.longitude !== '');
+    const idleEntries = computed({
+        get: () => {
+            let entries = [];
+            try {
+                entries = JSON.parse(editConfig.value?.idleScheduleJson || '[]');
+            } catch {}
+            return DAYS.map(day => entries.find(e => e.day === day) ?? { day, enabled: false, playlist: '', type: 'playlist', start: hasLocation.value ? 'Sunset' : '17:00', end: '23:00' });
+        },
+        set: val => {
+            editConfig.value.idleScheduleJson = JSON.stringify(val);
+        }
+    });
+    const idleKey = e => (e.playlist ? `${e.type || 'playlist'}:${e.playlist}` : '');
+    function updateIdle(day, patch) {
+        idleEntries.value = idleEntries.value.map(e => (e.day === day ? { ...e, ...patch } : e));
+    }
+    function chooseIdleLook(entry, key) {
+        const i = key.indexOf(':');
+        const patch = i < 0 ? { playlist: '', type: 'playlist' } : { type: key.slice(0, i), playlist: key.slice(i + 1) };
+        // Picking a look for a day switches that day on; clearing it switches it off
+        patch.enabled = !!patch.playlist;
+        updateIdle(entry.day, patch);
+    }
+    function idleStartMode(entry) {
+        return isSunLabel(entry.start) ? entry.start : 'time';
+    }
+    function setIdleStartMode(entry, mode) {
+        updateIdle(entry.day, { start: mode === 'time' ? '17:00' : mode, startOffset: 0 });
+    }
+    const idleCopied = ref(null);
+    function copyIdleToAll(src) {
+        idleEntries.value = idleEntries.value.map(e => ({ ...e, enabled: true, playlist: src.playlist, type: src.type || 'playlist', start: src.start, startOffset: src.startOffset || 0, end: src.end, endOffset: src.endOffset || 0 }));
+        idleCopied.value = src.day;
+        setTimeout(() => (idleCopied.value = null), 2000);
+    }
+    // The show's hours on the same day, shown next to each row for context
+    function showHoursFor(day) {
+        const s = scheduleEntries.value.find(e => e.day === day);
+        if (!s?.enabled) return 'No show';
+        const t = (v, o) => v + offsetText(o);
+        return `Show ${t(s.start, s.startOffset)} to ${t(s.end, s.endOffset)}`;
+    }
+    const idleNeedsLocation = computed(() => !hasLocation.value && idleEntries.value.some(e => e.enabled && isSunLabel(e.start)));
+    const idleLookMissing = computed(() => !!editConfig.value?.idleEnabled && idleEntries.value.every(e => !e.enabled || !e.playlist));
+    const idleKnownKeys = computed(() => new Set([...admin.fppPlaylists.map(p => `playlist:${p}`), ...admin.fppSequences.map(s => `sequence:${s}`)]));
 
     // Social media helpers
     function addSocialLink() {
@@ -1035,6 +1083,66 @@
                     </div>
                 </section>
 
+                <!-- Idle playlists -->
+                <section v-show="cfgTab === 'show'" class="rounded-xl border border-gray-800 bg-gray-900 p-5">
+                    <div class="mb-1 flex items-start justify-between gap-4">
+                        <div>
+                            <h3 class="text-sm font-semibold tracking-wide text-gray-300 uppercase">Idle playlists</h3>
+                            <p class="mt-1 text-xs text-gray-400">A static look (candy cane, warm white...) for when the show is closed. It plays during the season inside each day's idle hours, before the show opens and after it closes, and steps aside for the show automatically.</p>
+                        </div>
+                        <label class="flex shrink-0 cursor-pointer items-center gap-2 text-sm text-gray-300">
+                            <input type="checkbox" v-model="editConfig.idleEnabled" class="accent-green-500" />
+                            {{ editConfig.idleEnabled ? 'On' : 'Off' }}
+                        </label>
+                    </div>
+
+                    <div :class="editConfig.idleEnabled ? '' : 'pointer-events-none opacity-40'" class="mt-4">
+                        <div v-if="idleNeedsLocation" class="mb-3 rounded-lg border border-yellow-500/40 bg-yellow-500/10 p-3 text-xs text-yellow-200">Sunset and Dusk need your latitude and longitude (in the weekly schedule above). Until they're set, those days won't play their idle look.</div>
+                        <p v-if="idleLookMissing" class="mb-3 text-xs text-amber-400">Pick a look for at least one day.</p>
+                        <p v-if="!admin.fppPlaylists.length && !admin.fppSequences.length" class="mb-3 text-xs text-amber-400">
+                            Couldn't load playlists and sequences from FPP. Check the FPP address, then
+                            <button type="button" class="underline" @click="Promise.all([admin.fetchFppPlaylists(), admin.fetchFppSequences()])">reload the list</button>.
+                        </p>
+
+                        <div class="space-y-2">
+                            <div v-for="entry in idleEntries" :key="entry.day" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5" :class="entry.enabled ? 'border-gray-700 bg-gray-800' : 'border-gray-800 bg-gray-900'">
+                                <input type="checkbox" :checked="entry.enabled" @change="e => updateIdle(entry.day, { enabled: e.target.checked })" :aria-label="`Idle look on ${entry.day}`" class="shrink-0 accent-green-500" />
+                                <div class="w-24 shrink-0 leading-tight">
+                                    <span class="block text-sm" :class="entry.enabled ? 'font-medium text-white' : 'text-gray-500'">{{ entry.day }}</span>
+                                    <span class="block text-[11px] text-gray-500">{{ showHoursFor(entry.day) }}</span>
+                                </div>
+                                <!-- Look + hours: own line on phones, inline on wider screens -->
+                                <div class="order-last flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto lg:flex-1 lg:flex-nowrap">
+                                    <select :value="idleKey(entry)" @change="e => chooseIdleLook(entry, e.target.value)" class="field w-full min-w-0 lg:w-auto lg:flex-1" :aria-label="`Look for ${entry.day}`">
+                                        <option value="">Nothing (lights off)</option>
+                                        <option v-if="entry.playlist && !idleKnownKeys.has(idleKey(entry))" :value="idleKey(entry)">{{ entry.playlist }} (not found on FPP)</option>
+                                        <optgroup v-if="admin.fppPlaylists.length" label="Playlists">
+                                            <option v-for="p in admin.fppPlaylists" :key="'p' + p" :value="`playlist:${p}`">{{ p }}</option>
+                                        </optgroup>
+                                        <optgroup v-if="admin.fppSequences.length" label="Sequences (looped)">
+                                            <option v-for="s in admin.fppSequences" :key="'s' + s" :value="`sequence:${s}`">{{ s }}</option>
+                                        </optgroup>
+                                    </select>
+                                    <div v-if="entry.enabled" class="flex shrink-0 flex-wrap items-center gap-1.5">
+                                        <select :value="idleStartMode(entry)" @change="e => setIdleStartMode(entry, e.target.value)" class="field" :aria-label="`${entry.day} idle starts`">
+                                            <option value="Sunset">Sunset</option>
+                                            <option value="Dusk">Dusk</option>
+                                            <option value="time">Set time</option>
+                                        </select>
+                                        <input v-if="idleStartMode(entry) === 'time'" type="time" :value="entry.start" @change="e => updateIdle(entry.day, { start: e.target.value })" class="field" :aria-label="`${entry.day} idle start time`" />
+                                        <span class="text-xs text-gray-500">to</span>
+                                        <input type="time" :value="entry.end" @change="e => updateIdle(entry.day, { end: e.target.value })" class="field" :aria-label="`${entry.day} idle end time`" />
+                                    </div>
+                                </div>
+                                <button type="button" @click="copyIdleToAll(entry)" :disabled="!entry.playlist" title="Use this look and these hours every day" class="ml-auto shrink-0 rounded-md border border-gray-700 px-2 py-1 text-xs whitespace-nowrap text-gray-300 hover:bg-gray-700 disabled:opacity-30 lg:ml-0">
+                                    <font-awesome-icon :icon="['fas', idleCopied === entry.day ? 'check' : 'copy']" class="mr-1" />{{ idleCopied === entry.day ? 'Copied' : 'Every day' }}
+                                </button>
+                            </div>
+                        </div>
+                        <p class="mt-3 text-xs text-gray-500">During the show times the look stops at once and the show plays instead; at the end of the idle hours it finishes its current loop (and the playlist's lead-out) and goes dark. Playlists loop with their lead-in played once. "Force off" turns the idle look off too, and "Force on" runs the show instead.</p>
+                    </div>
+                </section>
+
                 <!-- Pricing -->
                 <section v-show="cfgTab === 'show'" class="rounded-xl border border-red-500/30 bg-gray-900 p-5">
                     <h3 class="mb-1 text-sm font-semibold tracking-wide text-gray-300 uppercase">New season</h3>
@@ -1288,5 +1396,9 @@
     @reference "tailwindcss";
     .input {
         @apply w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white focus:border-green-500 focus:outline-none;
+    }
+    /* compact inline control (sizes itself, unlike .input) */
+    .field {
+        @apply rounded-lg border border-gray-700 bg-gray-900 px-2.5 py-1.5 text-xs text-white focus:border-green-500 focus:outline-none;
     }
 </style>

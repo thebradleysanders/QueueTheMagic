@@ -3,6 +3,11 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.19]
+
+### Added
+- **Idle playlists** (Admin, Config, Show & schedule): a static look for each day of the week (any FPP playlist, or one sequence on loop) that plays while the show is closed, between a start (Sunset, Dusk or a set time) and an end time. It steps aside the moment the show opens, returns after the show's lead-out and close sequence, and at the end of its hours finishes its current loop and goes dark. "Every day" copies one day's look and hours to the whole week.
+
 ## [1.0.18]
 
 ### Fixed

@@ -119,6 +119,17 @@ export const useAdminStore = defineStore('admin', () => {
         }
     }
 
+    // Every playlist on FPP (not just the imported ones), for picking idle looks
+    const fppPlaylists = ref([]);
+    async function fetchFppPlaylists() {
+        try {
+            const { data } = await axios.get('/api/admin/fpp/playlists', { headers: authHeaders() });
+            fppPlaylists.value = data;
+        } catch {
+            fppPlaylists.value = [];
+        }
+    }
+
     async function fetchPlaylists() {
         const { data } = await axios.get('/api/admin/playlists', { headers: authHeaders() });
         playlists.value = data;
@@ -191,6 +202,8 @@ export const useAdminStore = defineStore('admin', () => {
         fetchPlaylists,
         fppSequences,
         fetchFppSequences,
+        fppPlaylists,
+        fetchFppPlaylists,
         updatePlaylist,
         skipQueueItem,
         fetchRatings,

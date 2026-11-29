@@ -170,6 +170,13 @@ namespace XlightsQueue.Migrations
                     b.Property<int>("FppPollingIntervalSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IdleEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("IdleScheduleJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("InterruptForUserSongs")
                         .HasColumnType("INTEGER");
 
@@ -268,6 +275,8 @@ namespace XlightsQueue.Migrations
                             FmRadioStation = "",
                             FppAddress = "192.168.1.100",
                             FppPollingIntervalSeconds = 5,
+                            IdleEnabled = false,
+                            IdleScheduleJson = "[]",
                             InterruptForUserSongs = true,
                             MaxSongsPerWindow = 3,
                             MqttBrokerHost = "",

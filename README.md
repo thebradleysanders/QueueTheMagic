@@ -47,6 +47,7 @@ I have solved this with a simple self-hosted website users can access from socia
 **For you**
 - **Season start/end dates** plus a weekly schedule. Nothing plays or can be requested outside them
 - **Manual override** (Automatic / Force on / Force off) in the admin, or by MQTT
+- **Idle playlists**: a static look (candy cane, warm white...) for each day of the week while the show is closed
 - Schedule hours can be clock times or **Dawn / Sunrise / Sunset / Dusk** (with FPP offsets), and overnight windows work
 - **Friends & family passes**: give people a personal code to sign in, see the show before it opens and pick songs for free, any time
 - Reorder playlists and songs, hide playlists, rename songs
@@ -170,6 +171,12 @@ The public site and the queue follow three layers, from highest priority:
 3. **Weekly hours**: outside them requests are refused and the default playlist stops.
 
 The default playlist only starts when the season is open **and** inside the weekly hours, and (if you enabled it) when **Auto play default playlist** is on. A schedule time that can't be worked out (for example Dusk with no location set) counts as closed, so nothing ever runs outside your real schedule.
+
+### Idle playlists
+
+For the hours around the show, pick a static look per day in **Admin → Config → Show & schedule → Idle playlists**: any FPP playlist, or a single sequence that loops. Give each day its hours (from Sunset, Dusk or a set time, until a set time; past midnight works) and use **Every day** to copy one day to the whole week.
+
+The idle look plays during the season, inside its hours, whenever the show is closed: before the show opens and after it closes. When the show opens it stops at once (then the open sequence and the default playlist play); when the show closes it comes back after the lead-out and close sequence. At the end of its hours it finishes the current loop (and the playlist's lead-out) and the lights go dark. Force off turns it off too.
 
 ### Friends & family
 

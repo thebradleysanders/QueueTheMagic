@@ -82,11 +82,44 @@ public static class ScheduleHelper {
     private static (TimeOnly Start, TimeOnly End)? WindowFor(List<ShowScheduleEntryDto> schedule, DateOnly date, double? lat, double? lon) {
         var entry = schedule.FirstOrDefault(e => e.Day == date.DayOfWeek.ToString());
         if (entry == null || !entry.Enabled) return null;
+        return Resolve(entry.Start, entry.StartOffset, entry.End, entry.EndOffset, date, lat, lon);
+    }
 
-        var start = ResolveTime(entry.Start, entry.StartOffset, date, lat, lon);
-        var end = ResolveTime(entry.End, entry.EndOffset, date, lat, lon);
+    private static (TimeOnly Start, TimeOnly End)? Resolve(string start, int startOffset, string end, int endOffset, DateOnly date, double? lat, double? lon) {
+        var s = ResolveTime(start, startOffset, date, lat, lon);
+        var e = ResolveTime(end, endOffset, date, lat, lon);
         // Unresolvable (bad text or no location for a sun label): closed.
-        return start == null || end == null ? null : (start.Value, end.Value);
+        return s == null || e == null ? null : (s.Value, e.Value);
+    }
+
+    public static List<IdleScheduleEntryDto> ParseIdleSchedule(string? json) {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<IdleScheduleEntryDto>>(json, _jsonOpts) ?? []; } catch { return []; }
+    }
+
+    /// <summary>
+    /// The idle look that should be playing right now, or null. Idle playlists run during the season
+    /// (Automatic mode only: "Force off" means lights off) inside that day's idle hours, whenever the
+    /// show itself is closed. An overnight window belongs to the day it starts on.
+    /// </summary>
+    public static IdleScheduleEntryDto? ActiveIdle(ShowConfig config, DateTime? at = null) {
+        if (!config.IdleEnabled || config.ShowMode != ModeAuto) return null;
+        var now = at ?? DateTime.Now;
+        if (!IsSeasonActive(config, now) || IsOpen(config, now)) return null;
+
+        var schedule = ParseIdleSchedule(config.IdleScheduleJson)
+            .Where(e => e.Enabled && !string.IsNullOrWhiteSpace(e.Playlist)).ToList();
+        var today = DateOnly.FromDateTime(now);
+        var time = TimeOnly.FromDateTime(now);
+        IdleScheduleEntryDto? For(DateOnly d) => schedule.FirstOrDefault(e => e.Day == d.DayOfWeek.ToString());
+
+        if (For(today) is { } t && Resolve(t.Start, t.StartOffset, t.End, t.EndOffset, today, config.Latitude, config.Longitude) is { } w && Inside(w, time))
+            return t;
+        var yesterday = today.AddDays(-1);
+        if (For(yesterday) is { } y && Resolve(y.Start, y.StartOffset, y.End, y.EndOffset, yesterday, config.Latitude, config.Longitude) is { } yw
+            && yw.Start > yw.End && time <= yw.End)
+            return y;
+        return null;
     }
 
     private static TimeOnly? ResolveTime(string? text, int offsetMinutes, DateOnly date, double? lat, double? lon) {

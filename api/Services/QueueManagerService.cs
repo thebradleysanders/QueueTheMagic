@@ -8,7 +8,7 @@ using XlightsQueue.Models;
 
 namespace XlightsQueue.Services;
 
-public enum QueueManagerState { Unknown, Idle, PlayingDefault, PlayingQueue, Error }
+public enum QueueManagerState { Unknown, Idle, PlayingDefault, PlayingQueue, PlayingIdle, Error }
 public enum SyncStatus { Unknown, InSync, Drift, Error }
 
 public class QueueManagerService(
@@ -49,18 +49,55 @@ public class QueueManagerService(
     private bool? _wasRunning;           // null until the first check, so a restart mid-show doesn't replay the opener
     private bool _openPending, _closePending;
 
-    private async Task PlayShowSequenceAsync(string sequence, string which) {
-        // Use the media file of the matching imported song, if there is one (so the sequence has its audio).
-        static string Base(string n) => n.Trim().EndsWith(".fseq", StringComparison.OrdinalIgnoreCase) ? n.Trim()[..^5] : n.Trim();
-        string media = string.Empty;
+    private static string Base(string? n) {
+        var t = (n ?? string.Empty).Trim();
+        return t.EndsWith(".fseq", StringComparison.OrdinalIgnoreCase) ? t[..^5] : t;
+    }
+
+    /// <summary>The media file of the matching imported song, if there is one (so the sequence has its audio).</summary>
+    private async Task<string> FindMediaAsync(string sequence) {
         try {
             await using var db = await dbFactory.CreateDbContextAsync();
             var b = Base(sequence);
-            media = (await db.Songs.Where(s => s.Filename.StartsWith(b)).ToListAsync())
+            return (await db.Songs.Where(s => s.Filename.StartsWith(b)).ToListAsync())
                 .FirstOrDefault(s => string.Equals(Base(s.Filename), b, StringComparison.OrdinalIgnoreCase))?.MediaFilename ?? string.Empty;
-        } catch { /* play without media */ }
+        } catch { return string.Empty; /* play without media */ }
+    }
+
+    private async Task PlayShowSequenceAsync(string sequence, string which) {
+        var media = await FindMediaAsync(sequence);
         logger.LogInformation("Show {Which}: playing '{Sequence}'", which, sequence);
         await fppService.StartSequenceAsync(sequence, media);
+        RecordCommand();
+    }
+
+    // Idle playlists: a static look while the show is closed (see ScheduleHelper.ActiveIdle).
+    private DateTime? _idleStopSince;    // when we asked FPP to stop an idle look that is no longer due
+
+    /// <summary>Is FPP playing one of the idle looks (rather than the show or something else)?</summary>
+    private static bool IsPlayingIdle(FppStatus fpp, Models.ShowConfig config) {
+        var pl = fpp.current_playlist?.playlist;
+        if (string.IsNullOrEmpty(pl)) return false;
+        if (pl == FppService.IdlePlaylist) return true;
+        if (string.Equals(pl, config.DefaultPlaylistName, StringComparison.OrdinalIgnoreCase)) return false;
+        return ScheduleHelper.ParseIdleSchedule(config.IdleScheduleJson)
+            .Any(e => e.Type != "sequence" && string.Equals(e.Playlist, pl, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Is FPP playing this particular idle look?</summary>
+    private static bool IsPlaying(FppStatus fpp, IdleScheduleEntryDto idle) {
+        var pl = fpp.current_playlist?.playlist;
+        return idle.Type == "sequence"
+            ? pl == FppService.IdlePlaylist && string.Equals(Base(fpp.current_sequence), Base(idle.Playlist), StringComparison.OrdinalIgnoreCase)
+            : string.Equals(pl, idle.Playlist, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task StartIdleAsync(IdleScheduleEntryDto idle) {
+        logger.LogInformation("Show closed: starting idle {Type} '{Name}' ({Day})", idle.Type, idle.Playlist, idle.Day);
+        if (idle.Type == "sequence")
+            await fppService.StartLoopingSequenceAsync(idle.Playlist, await FindMediaAsync(idle.Playlist));
+        else
+            await fppService.StartPlaylistRepeatingAsync(idle.Playlist);
         RecordCommand();
     }
 
@@ -180,6 +217,15 @@ public class QueueManagerService(
         }
         _wasRunning = running;
 
+        // The show is open: the idle look makes way straight away (then the opener, then the playlist).
+        if (running && playingItem == null && IsPlayingIdle(fppStatus, config)) {
+            logger.LogInformation("Show open: stopping idle '{Name}'", fppStatus.current_playlist?.playlist);
+            await fppService.StopPlaylistAsync();
+            RecordCommand();
+            SetState(QueueManagerState.Idle, SyncStatus.InSync);
+            return;
+        }
+
         if (running && _openPending) {
             if (string.IsNullOrWhiteSpace(config.OpenSequence)) _openPending = false;
             else if (fppStatus.IsIdle && playingItem == null) {
@@ -196,13 +242,31 @@ public class QueueManagerService(
         if (!ScheduleHelper.IsRunning(config)) {
             nextPending = await queueService.GetNextPendingAsync(guestOnly: true);
             if (nextPending == null) {
+                var idle = ScheduleHelper.ActiveIdle(config);
+                var playingIdle = playingItem == null && IsPlayingIdle(fppStatus, config);
+                if (!playingIdle) _idleStopSince = null;
+
                 // Stop the default playlist if it's looping; never interrupt a song someone requested.
-                if (fppStatus.IsPlayingPlaylist && playingItem == null && fppStatus.current_playlist?.playlist != "xlq_current") {
+                if (fppStatus.IsPlayingPlaylist && playingItem == null && fppStatus.current_playlist?.playlist != "xlq_current" && !playingIdle) {
                     logger.LogInformation(ScheduleHelper.IsSeasonActive(config) ? "Outside show hours: stopping default playlist" : "Season inactive: stopping default playlist");
                     await fppService.StopPlaylistAsync();
                     RecordCommand();
                     _leadOutDue = DateTime.UtcNow; // the show just ended: run its lead-out straight away
                     _resume = null;                // and the next show starts from the top
+                } else if (playingIdle && (idle == null || !IsPlaying(fppStatus, idle))) {
+                    // Idle hours are over (or another day's look is due): finish the current loop so the
+                    // playlist's lead-out runs. If FPP ignores that for 5 minutes, stop it outright.
+                    if (_idleStopSince == null) {
+                        logger.LogInformation("Idle hours over: stopping '{Name}' after the current loop", fppStatus.current_playlist?.playlist);
+                        _idleStopSince = DateTime.UtcNow;
+                        await fppService.StopGracefullyAsync();
+                        RecordCommand();
+                    } else if (DateTime.UtcNow - _idleStopSince > TimeSpan.FromMinutes(5)) {
+                        logger.LogInformation("Idle '{Name}' did not stop gracefully: stopping now", fppStatus.current_playlist?.playlist);
+                        _idleStopSince = null;
+                        await fppService.StopPlaylistAsync();
+                        RecordCommand();
+                    }
                 } else if (playingItem == null && await RunLeadOutIfDueAsync(fppStatus, false)) {
                     return;
                 } else if (_closePending && playingItem == null && fppStatus.IsIdle && _rigPlaylist == null) {
@@ -211,8 +275,14 @@ public class QueueManagerService(
                         await PlayShowSequenceAsync(config.CloseSequence, "close");
                         return;
                     }
+                } else if (idle != null && playingItem == null && fppStatus.IsIdle && !_closePending && _rigPlaylist == null) {
+                    // Show over, lead-out and close sequence done: put the static look on.
+                    await StartIdleAsync(idle);
+                    SetState(QueueManagerState.PlayingIdle, SyncStatus.InSync);
+                    return;
                 }
-                SetState(playingItem != null ? QueueManagerState.PlayingQueue : QueueManagerState.Idle, SyncStatus.InSync);
+                SetState(playingItem != null ? QueueManagerState.PlayingQueue
+                    : playingIdle ? QueueManagerState.PlayingIdle : QueueManagerState.Idle, SyncStatus.InSync);
                 return;
             }
         }

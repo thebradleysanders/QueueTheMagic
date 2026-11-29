@@ -67,6 +67,9 @@ public record CommunityDto(decimal Raised, int Supporters, decimal Goal, string 
 public record SocialLinkDto(string Platform, string Url);
 public record ShowScheduleEntryDto(string Day, string Start, string End, bool Enabled, int StartOffset = 0, int EndOffset = 0);
 
+/// <summary>One day of the idle schedule. Type is "playlist" (FPP playlist) or "sequence" (looped).</summary>
+public record IdleScheduleEntryDto(string Day, string Start, string End, bool Enabled, string Playlist = "", string Type = "playlist", int StartOffset = 0, int EndOffset = 0);
+
 public record SongDto(int Id, string Title, string Artist, int DurationSeconds, double AverageRating = 0, int TotalRatings = 0);
 public record PlaylistDto(int Id, string Name, string FppPlaylistName, List<SongDto> Songs);
 public record PlaylistAdminDto(int Id, string Name, string FppPlaylistName, bool IsEnabled, int SongCount);
