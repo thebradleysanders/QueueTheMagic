@@ -34,7 +34,14 @@
         importMsg.value = { ...importMsg.value, [kind]: { tone: 'busy', text: 'Importing...' } };
         try {
             const text = kind === 'playlists'
-                ? (r => `${r.newPlaylists} new playlists, ${r.newSongs} new songs`)(await admin.syncPlaylists())
+                ? (r =>
+                      [
+                          `${r.newPlaylists} new playlists`,
+                          `${r.newSongs} new songs`,
+                          r.movedSongs && `${r.movedSongs} moved`,
+                          r.removedSongs && `${r.removedSongs} removed`,
+                          r.keptQueued && `${r.keptQueued} kept while queued`
+                      ].filter(Boolean).join(', '))(await admin.syncPlaylists())
                 : (r => `${r.synced} new of ${r.total} sequences`)(await admin.syncSongs());
             if (kind === 'playlists') await admin.fetchPlaylists();
             importMsg.value = { ...importMsg.value, [kind]: { tone: 'ok', text } };
@@ -98,7 +105,7 @@
             <div class="mt-4 grid gap-4 border-t border-gray-800 pt-4 sm:grid-cols-[1fr_auto]">
                 <div>
                     <p class="text-xs font-medium text-gray-300">Import from FPP</p>
-                    <p class="mt-0.5 text-[11px] text-gray-500">Brings in new playlists and sequences so visitors can request them. Run it again after adding songs in FPP. Nothing is deleted.</p>
+                    <p class="mt-0.5 text-[11px] text-gray-500">Brings in new playlists and sequences so visitors can request them. Run it again after changing playlists in FPP: songs you moved follow (keeping their titles and ratings), and songs no longer in any FPP playlist are removed.</p>
                     <p v-for="k in ['playlists', 'sequences']" :key="k" v-show="importMsg[k]" class="mt-1 text-xs" :class="{ ok: 'text-green-400', err: 'text-red-400', busy: 'text-gray-400' }[importMsg[k]?.tone]">
                         {{ k === 'playlists' ? 'Playlists' : 'Sequences' }}: {{ importMsg[k]?.text }}
                     </p>

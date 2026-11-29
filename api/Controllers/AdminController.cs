@@ -376,10 +376,11 @@ public class AdminController(
             return Ok(new { synced = 0, message = "No playlists returned from FPP." });
 
         await using var db = await dbFactory.CreateDbContextAsync();
-        int newPlaylists = 0, newSongs = 0;
+        int newPlaylists = 0, newSongs = 0, movedSongs = 0, removedSongs = 0, keptQueued = 0;
 
+        // Read every FPP playlist first. A playlist FPP couldn't read (null) is left exactly as it is.
+        var fetched = new Dictionary<int, List<(string SequenceName, string MediaName, double Duration)>?>();
         foreach (var fppName in fppPlaylists) {
-            // Upsert playlist record
             var playlist = await db.Playlists.FirstOrDefaultAsync(p => p.FppPlaylistName == fppName);
             if (playlist == null) {
                 playlist = new Playlist { Name = fppName, FppPlaylistName = fppName, IsEnabled = true };
@@ -387,31 +388,78 @@ public class AdminController(
                 await db.SaveChangesAsync();
                 newPlaylists++;
             }
-
-            // Fetch and upsert songs
-            var entries = await fppService.GetPlaylistSequencesAsync(fppName);
-            foreach (var (seqName, mediaName, duration) in entries) {
-                var existing = await db.Songs.FirstOrDefaultAsync(s => s.Filename == seqName && s.PlaylistId == playlist.Id);
-                if (existing == null) {
-                    var title = Path.GetFileNameWithoutExtension(seqName);
-                    db.Songs.Add(new Song {
-                        Title = title,
-                        Artist = string.Empty,
-                        Filename = seqName,
-                        MediaFilename = mediaName,
-                        DurationSeconds = (int)duration,
-                        PlaylistId = playlist.Id
-                    });
-                    newSongs++;
-                } else {
-                    if (!string.IsNullOrEmpty(mediaName)) existing.MediaFilename = mediaName;
-                    if (duration > 0 && existing.DurationSeconds == 0) existing.DurationSeconds = (int)duration;
-                }
-            }
-            await db.SaveChangesAsync();
+            fetched[playlist.Id] = await fppService.GetPlaylistSequencesAsync(fppName);
         }
 
-        return Ok(new { newPlaylists, newSongs, totalFppPlaylists = fppPlaylists.Count });
+        var synced = fetched.Where(kv => kv.Value != null)
+            .ToDictionary(kv => kv.Key, kv => kv.Value!.Select(e => e.SequenceName).ToHashSet(StringComparer.Ordinal));
+        var songs = await db.Songs.Where(s => synced.Keys.Contains(s.PlaylistId)).ToListAsync();
+
+        // Songs QTM has in a playlist that FPP no longer lists there (moved or removed in FPP).
+        var gone = songs.Where(s => !synced[s.PlaylistId].Contains(s.Filename)).ToList();
+        var nextOrder = await db.Songs.GroupBy(s => s.PlaylistId)
+            .Select(g => new { g.Key, Max = g.Max(s => s.SortOrder) }).ToDictionaryAsync(x => x.Key, x => x.Max);
+
+        foreach (var (playlistId, entries) in fetched) {
+            if (entries == null) continue;
+            foreach (var (seqName, mediaName, duration) in entries) {
+                var existing = songs.FirstOrDefault(s => s.Filename == seqName && s.PlaylistId == playlistId);
+                if (existing == null) {
+                    // Moved in FPP: carry the existing song over, keeping its title, artist, ratings and history.
+                    var moved = gone.FirstOrDefault(s => s.Filename == seqName);
+                    if (moved != null) {
+                        gone.Remove(moved);
+                        moved.PlaylistId = playlistId;
+                        moved.SortOrder = nextOrder[playlistId] = nextOrder.GetValueOrDefault(playlistId) + 1;
+                        existing = moved;
+                        movedSongs++;
+                    } else {
+                        existing = new Song {
+                            Title = Path.GetFileNameWithoutExtension(seqName),
+                            Artist = string.Empty,
+                            Filename = seqName,
+                            PlaylistId = playlistId,
+                            SortOrder = nextOrder[playlistId] = nextOrder.GetValueOrDefault(playlistId) + 1
+                        };
+                        db.Songs.Add(existing);
+                        newSongs++;
+                    }
+                    songs.Add(existing);
+                }
+                if (!string.IsNullOrEmpty(mediaName)) existing.MediaFilename = mediaName;
+                if (duration > 0 && existing.DurationSeconds == 0) existing.DurationSeconds = (int)duration;
+            }
+        }
+
+        // Whatever is left is in no FPP playlist any more. Songs waiting in the queue or playing stay until a later import.
+        if (gone.Count > 0) {
+            var goneIds = gone.Select(s => s.Id).ToList();
+            var queued = await db.QueueItems
+                .Where(q => goneIds.Contains(q.SongId) && (q.Status == QueueItemStatus.Pending || q.Status == QueueItemStatus.Playing))
+                .Select(q => q.SongId).Distinct().ToListAsync();
+            foreach (var s in gone) {
+                if (queued.Contains(s.Id)) { keptQueued++; continue; }
+                db.Songs.Remove(s);
+                removedSongs++;
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return Ok(new { newPlaylists, newSongs, movedSongs, removedSongs, keptQueued, totalFppPlaylists = fppPlaylists.Count });
+    }
+
+    /// <summary>Removes one song from QTM (its ratings and play history go with it). Refused while it's queued or playing.</summary>
+    [Authorize]
+    [HttpDelete("songs/{id}")]
+    public async Task<IActionResult> DeleteSong(int id) {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var song = await db.Songs.FindAsync(id);
+        if (song == null) return NotFound();
+        if (await db.QueueItems.AnyAsync(q => q.SongId == id && (q.Status == QueueItemStatus.Pending || q.Status == QueueItemStatus.Playing)))
+            return Conflict(new { error = "This song is in the queue. Skip it first, or delete it after it plays." });
+        db.Songs.Remove(song);
+        await db.SaveChangesAsync();
+        return Ok();
     }
 
     [Authorize]

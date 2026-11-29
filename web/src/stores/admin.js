@@ -179,6 +179,10 @@ export const useAdminStore = defineStore('admin', () => {
         return data;
     }
 
+    async function deleteSong(id) {
+        await axios.delete(`/api/admin/songs/${id}`, { headers: authHeaders() });
+    }
+
     return {
         token,
         config,
@@ -217,6 +221,7 @@ export const useAdminStore = defineStore('admin', () => {
         syncSchedule,
         fetchPlaylistSongs,
         updateSong,
+        deleteSong,
         reorderPlaylists,
         reorderSongs,
         authHeaders

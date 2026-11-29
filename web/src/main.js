@@ -31,6 +31,7 @@ import {
     faSnowflake,
     faStar,
     faStop,
+    faTrashCan,
     faTriangleExclamation,
     faUserGear,
     faWandMagicSparkles,
@@ -53,7 +54,7 @@ library.add(
     faGithub,
     faBolt, faCalendarDays, faChartBar, faCheck, faChevronDown, faChevronLeft, faChevronRight, faChevronUp, faGripVertical, faCircleInfo, faClover, faCopy, faGear, faGhost, faGift, faHandsClapping, faHeadphones,
     faHeart, faHouse, faLeaf, faLightbulb, faListOl, faMusic, faPlay, faRadio, faRotate, faSeedling, faSnowflake, faStar, faStop,
-    faTriangleExclamation, faUserGear, faWandMagicSparkles, faXmark
+    faTrashCan, faTriangleExclamation, faUserGear, faWandMagicSparkles, faXmark
 );
 
 // iOS Safari ignores user-scalable=no, so block its pinch gesture directly.

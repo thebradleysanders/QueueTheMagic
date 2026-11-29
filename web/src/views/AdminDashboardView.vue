@@ -3,7 +3,7 @@
     import { Bar, Line } from 'vue-chartjs';
     import { useRouter } from 'vue-router';
 
-    import { computed, onMounted, onUnmounted, ref } from 'vue';
+    import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
     import AdminSubNav from '@/components/AdminSubNav.vue';
     import AdminConfig from '@/components/admin/config/AdminConfig.vue';
@@ -221,6 +221,40 @@
         delete songEdits.value[song.id];
         songSaving.value[song.id] = false;
     }
+
+    // Delete asks once inline (click the bin, then "Delete") instead of a browser dialog.
+    const songConfirm = ref(null); // songId waiting for the second click
+    const songError = ref({}); // songId → message
+    async function deleteSong(p, song) {
+        if (songConfirm.value !== song.id) {
+            songConfirm.value = song.id;
+            setTimeout(() => songConfirm.value === song.id && (songConfirm.value = null), 4000);
+            return;
+        }
+        songConfirm.value = null;
+        songSaving.value[song.id] = true;
+        try {
+            await admin.deleteSong(song.id);
+            playlistSongs.value[p.id] = playlistSongs.value[p.id].filter(s => s.id !== song.id);
+            p.songCount = Math.max(0, (p.songCount ?? 1) - 1);
+            delete songEdits.value[song.id];
+        } catch (e) {
+            songError.value[song.id] = e.response?.data?.error || 'Delete failed.';
+            setTimeout(() => delete songError.value[song.id], 6000);
+        }
+        songSaving.value[song.id] = false;
+    }
+
+    // An FPP import (from Config) can move or remove songs: refresh any open song lists.
+    watch(
+        () => admin.playlists,
+        async () => {
+            for (const id of Object.keys(playlistSongs.value)) {
+                if (expandedPlaylists.value[id] && admin.playlists.some(p => p.id === +id)) playlistSongs.value[id] = await admin.fetchPlaylistSongs(+id);
+                else delete playlistSongs.value[id];
+            }
+        }
+    );
 
     async function skipItem(id) {
         await admin.skipQueueItem(id);
@@ -671,7 +705,20 @@
                                     >
                                         {{ songSaving[song.id] ? '...' : 'Save' }}
                                     </button>
+                                    <button
+                                        type="button"
+                                        @click="deleteSong(p, song)"
+                                        :disabled="songSaving[song.id]"
+                                        :aria-label="songConfirm === song.id ? 'Confirm delete' : 'Delete song'"
+                                        :title="songConfirm === song.id ? '' : 'Remove from QTM (not from FPP)'"
+                                        class="rounded-lg px-2.5 py-1.5 text-xs disabled:opacity-40"
+                                        :class="songConfirm === song.id ? 'bg-red-600 text-white hover:bg-red-500' : 'text-gray-400 hover:bg-red-500/15 hover:text-red-300'"
+                                    >
+                                        <template v-if="songConfirm === song.id">Delete</template>
+                                        <font-awesome-icon v-else :icon="['fas', 'trash-can']" />
+                                    </button>
                                 </div>
+                                <p v-if="songError[song.id]" class="text-xs text-red-300 md:basis-full">{{ songError[song.id] }}</p>
                             </div>
                         </div>
                     </div>

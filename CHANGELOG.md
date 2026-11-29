@@ -3,6 +3,14 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.21]
+
+### Added
+- **Delete a song** (Admin, Playlists, Edit Songs): the bin button removes a song from QTM (not from FPP). Click it, then "Delete" to confirm. Songs waiting in the queue or playing can't be deleted.
+
+### Fixed
+- **Importing playlists now follows changes made in FPP.** A song moved to another FPP playlist moves in QTM too, keeping its title, artist, ratings and play history, instead of showing in both playlists. Songs no longer in any FPP playlist are removed (a song waiting in the queue stays until it has played). A playlist FPP can't read is left as it is.
+
 ## [1.0.20]
 
 ### Added

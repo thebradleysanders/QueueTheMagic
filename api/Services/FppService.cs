@@ -327,9 +327,10 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
     }
 
     // GET /api/playlist/{name} → parse entries from mainPlaylist section
-    public async Task<List<(string SequenceName, string MediaName, double Duration)>> GetPlaylistSequencesAsync(string name) {
+    /// <summary>The songs in one FPP playlist, or null if FPP couldn't be read (so callers don't mistake a failure for an empty playlist).</summary>
+    public async Task<List<(string SequenceName, string MediaName, double Duration)>?> GetPlaylistSequencesAsync(string name) {
         var response = await CallAsync($"/api/playlist/{Uri.EscapeDataString(name)}");
-        if (response?.IsSuccessStatusCode != true) return [];
+        if (response?.IsSuccessStatusCode != true) return null;
         var json = await response.Content.ReadAsStringAsync();
 
         var result = new List<(string, string, double)>();
@@ -361,6 +362,7 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
             }
         } catch (Exception ex) {
             logger.LogWarning("Failed to parse FPP playlist detail for '{Name}': {Message}", name, ex.Message);
+            return null;
         }
 
         return result;

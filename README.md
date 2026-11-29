@@ -262,7 +262,7 @@ QueueTheMagic communicates directly with your Falcon Player over HTTP. Make sure
 
 - FPP is reachable from the Docker host at the IP set in the admin (**Config → Lights & playback**, where **Test connection** checks it)
 - FPP API is enabled (it is by default on all FPP installs)
-- After adding or removing sequences in FPP, click **Import Playlists** / **Import Sequences** in the admin config to re-sync. New items are added to the end of your display order
+- After changing playlists in FPP, click **Import Playlists** / **Import Sequences** in the admin config to re-sync. New items are added to the end of your display order, songs you moved to another FPP playlist move with their titles and ratings, and songs no longer in any FPP playlist are removed. To remove a single song from QTM, use the bin button under **Playlists → Edit Songs**
 
 The app polls FPP every 5 seconds (configurable in admin). When a user song is queued, the poller wakes immediately and starts playback. When the song ends, the default playlist resumes automatically. Playback commands use `POST` first (required from FPP 10.3 onward, where state-changing `GET` requests are deprecated) and fall back to `GET` for older versions.
 
