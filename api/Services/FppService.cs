@@ -129,6 +129,31 @@ public class FppService(IDbContextFactory<AppDbContext> dbFactory, ILogger<FppSe
         }
     }
 
+    /// <summary>
+    /// Checks an FPP address (saved or not): is it reachable, what is it doing, and how many playlists
+    /// and sequences does it have. Used by the "Test connection" button.
+    /// </summary>
+    public async Task<(bool Ok, string? Status, string? Version, int Playlists, int Sequences, string? Error)> TestAddressAsync(string address) {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        try {
+            using var doc = JsonDocument.Parse(await client.GetStringAsync($"http://{address}/api/fppd/status"));
+            string? Str(string k) => doc.RootElement.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            async Task<int> Count(string path) {
+                try {
+                    using var d = JsonDocument.Parse(await client.GetStringAsync($"http://{address}{path}"));
+                    return d.RootElement.ValueKind == JsonValueKind.Array ? d.RootElement.GetArrayLength() : 0;
+                } catch { return 0; }
+            }
+            return (true, Str("status_name"), Str("version"), await Count("/api/playlists"), await Count("/api/sequence"), null);
+        } catch (TaskCanceledException) {
+            return (false, null, null, 0, 0, "No answer within 4 seconds. Check the address and that FPP is on.");
+        } catch (HttpRequestException ex) {
+            return (false, null, null, 0, 0, ex.StatusCode != null ? $"FPP answered with HTTP {(int)ex.StatusCode}." : "Can't reach that address.");
+        } catch (JsonException) {
+            return (false, null, null, 0, 0, "Something answered, but it doesn't look like FPP.");
+        }
+    }
+
     private void EnqueueLog(FppCommandLogEntry entry) {
         _commandLog.Enqueue(entry);
         while (_commandLog.Count > MaxLogEntries)

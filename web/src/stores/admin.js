@@ -92,6 +92,12 @@ export const useAdminStore = defineStore('admin', () => {
         diagnostics.value = data;
     }
 
+    /** Checks an FPP address without saving it. Returns { ok, status, version, playlists, sequences, error }. */
+    async function testFpp(address) {
+        const { data } = await axios.post('/api/admin/fpp/test', { address }, { headers: authHeaders() });
+        return data;
+    }
+
     async function testMqtt() {
         await axios.post('/api/admin/mqtt/test', {}, { headers: authHeaders() });
     }
@@ -197,6 +203,7 @@ export const useAdminStore = defineStore('admin', () => {
         fetchReports,
         fetchDiagnostics,
         testMqtt,
+        testFpp,
         syncSongs,
         syncPlaylists,
         fetchPlaylists,

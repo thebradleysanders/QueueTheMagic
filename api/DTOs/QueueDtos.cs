@@ -52,11 +52,13 @@ public record PublicConfigDto(
     string? SeasonEnd = null,
     bool ShowSupporters = true,
     bool ListenEnabled = false,
-    bool GuestPassesEnabled = true
+    bool GuestPassesEnabled = true,
+    List<SpecialDateDto>? SpecialDates = null
 );
 
 public record ShowModeRequest(string Mode);
 public record ReorderRequest(int[] Ids);
+public record FppTestRequest(string? Address);
 public record GuestPassDto(int Id, string Name, string Code, DateTime CreatedAt, DateTime? LastUsedAt, int RequestCount);
 public record CreateGuestPassRequest(string Name);
 public record CheerRequest(string SessionToken);
@@ -68,6 +70,29 @@ public record SocialLinkDto(string Platform, string Url);
 public record ShowScheduleEntryDto(string Day, string Start, string End, bool Enabled, int StartOffset = 0, int EndOffset = 0);
 
 /// <summary>One day of the idle schedule. Type is "playlist" (FPP playlist) or "sequence" (looped).</summary>
+/// <summary>
+/// One special date. Show: "weekly" (normal hours), "closed", or "hours" (ShowStart..ShowEnd).
+/// Idle: "weekly" (normal look), "off", or "custom" (IdlePlaylist/IdleType from IdleStart..IdleEnd).
+/// </summary>
+public record DateOverrideDto(
+    string Date,
+    string Label = "",
+    string Show = "weekly",
+    string ShowStart = "",
+    string ShowEnd = "",
+    string Idle = "weekly",
+    string IdlePlaylist = "",
+    string IdleType = "playlist",
+    string IdleStart = "",
+    string IdleEnd = "",
+    int ShowStartOffset = 0,
+    int ShowEndOffset = 0,
+    int IdleStartOffset = 0,
+    int IdleEndOffset = 0);
+
+/// <summary>An upcoming special date as visitors see it on the Info page.</summary>
+public record SpecialDateDto(string Date, string Label, bool Closed, string Start, string End);
+
 public record IdleScheduleEntryDto(string Day, string Start, string End, bool Enabled, string Playlist = "", string Type = "playlist", int StartOffset = 0, int EndOffset = 0);
 
 public record SongDto(int Id, string Title, string Artist, int DurationSeconds, double AverageRating = 0, int TotalRatings = 0);

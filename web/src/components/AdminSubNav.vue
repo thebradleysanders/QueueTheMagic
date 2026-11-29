@@ -19,7 +19,11 @@
             :class="modelValue === item.key ? 'border-gray-600 bg-gray-800 text-white' : 'border-gray-800 text-gray-400 hover:border-gray-700 hover:text-white md:border-transparent'"
             :aria-current="modelValue === item.key ? 'true' : undefined"
         >
-            <span class="block font-medium">{{ item.label }}</span>
+            <span class="flex items-center gap-1.5 font-medium">
+                <font-awesome-icon v-if="item.icon" :icon="['fas', item.icon]" class="w-3.5 text-xs text-gray-500" />
+                {{ item.label }}
+                <span v-if="item.dot" class="size-1.5 rounded-full bg-yellow-400" title="Unsaved changes" />
+            </span>
             <span v-if="item.hint" class="mt-0.5 hidden text-xs font-normal text-gray-500 md:block">{{ item.hint }}</span>
         </button>
     </nav>

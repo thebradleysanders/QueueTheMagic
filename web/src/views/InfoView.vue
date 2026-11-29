@@ -20,13 +20,29 @@
     const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const todayName = DAYS[new Date().getDay()];
 
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const specialDates = computed(() => config.value.specialDates ?? []);
+    const todaySpecial = computed(() => specialDates.value.find(s => s.date === todayIso));
+
     const schedule = computed(() => {
         if (!config.value.showSchedule?.length) return [];
         return DAYS.map(day => {
             const entry = config.value.showSchedule.find(e => e.day === day);
+            // Today's row follows a special date if there is one
+            if (day === todayName && todaySpecial.value) {
+                const s = todaySpecial.value;
+                return { day, start: s.start, end: s.end, enabled: !s.closed, special: s.label || 'Special hours' };
+            }
             return entry ?? { day, start: '', end: '', enabled: false };
         });
     });
+    // Upcoming special dates (today's is already shown in the weekly list)
+    const upcomingSpecial = computed(() => specialDates.value.filter(s => s.date !== todayIso));
+    function fmtSpecialDate(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    }
 
     function fmt12(time) {
         if (!time) return '';
@@ -90,9 +106,23 @@
                         </span>
                         <span v-if="entry.enabled && entry.start && entry.end" class="tabular text-main text-sm">{{ fmt12(entry.start) }} – {{ fmt12(entry.end) }}</span>
                         <span v-else class="text-hint text-sm">Closed</span>
+                        <span v-if="entry.special" class="text-ac1 ml-auto truncate text-xs">{{ entry.special }}</span>
                     </li>
                 </ul>
             </div>
+        </section>
+
+        <!-- Special dates -->
+        <section v-if="upcomingSpecial.length">
+            <h2 class="label mb-2 px-1">Special dates</h2>
+            <ul class="bg-card border-base divide-y divide-[var(--bd-base)] overflow-hidden rounded-xl border">
+                <li v-for="s in upcomingSpecial" :key="s.date" class="flex items-center gap-3 px-4 py-3">
+                    <span class="text-sub w-28 shrink-0 text-sm">{{ fmtSpecialDate(s.date) }}</span>
+                    <span v-if="!s.closed && s.start && s.end" class="tabular text-main text-sm">{{ fmt12(s.start) }} – {{ fmt12(s.end) }}</span>
+                    <span v-else class="text-hint text-sm">Closed</span>
+                    <span v-if="s.label" class="text-hint ml-auto truncate text-xs">{{ s.label }}</span>
+                </li>
+            </ul>
         </section>
 
         <!-- How it works -->

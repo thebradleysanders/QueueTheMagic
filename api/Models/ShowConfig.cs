@@ -48,6 +48,12 @@ public class ShowConfig {
     public bool IdleEnabled { get; set; } = false;
     public string IdleScheduleJson { get; set; } = "[]";
 
+    /// <summary>
+    /// Special dates that override the weekly show hours and/or idle look for one day (Christmas Eve,
+    /// a night off...). JSON list of <see cref="DTOs.DateOverrideDto"/>.
+    /// </summary>
+    public string DateOverridesJson { get; set; } = "[]";
+
     // Queue / Rate limiting
     public int MaxSongsPerWindow { get; set; } = 3;
     public int RateLimitWindowMinutes { get; set; } = 60;

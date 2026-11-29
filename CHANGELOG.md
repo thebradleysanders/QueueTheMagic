@@ -3,6 +3,15 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.20]
+
+### Added
+- **Special dates** (Admin, Config, Schedule): change one day without touching the weekly schedule. For each date choose the show (normal hours, special hours, or closed) and the idle look (normal, a special look with its own hours, or off). Special dates win over the weekly hours and idle schedule, work with Sunset and Dusk, and can run past midnight. Upcoming dates with changed hours appear on the public Info page (and today's row shows its special hours). Dates more than a week old are tidied away when you save.
+- **Test connection** for FPP: checks the address you typed (before saving) and shows FPP's version, state and how many playlists and sequences it has.
+
+### Changed
+- **Redesigned Config pages.** Six clearer sections: Schedule (season, weekly hours, special dates), Lights & playback (FPP, default playlist, open and close sequences, idle playlists), Requests & money, Audience, Site & integrations, and New season. On/off features use switches and fold away when off. Times can be a clock time or Sunset / Dusk with a minute offset everywhere. Prices show a $ and request limits read as a sentence. Each section shows a dot when it has unsaved changes, saving shows the server's reason if something is rejected, and "Clear for new season" now spells out what is cleared and kept and asks you to type CLEAR. Rows fit on a phone screen.
+
 ## [1.0.19]
 
 ### Added

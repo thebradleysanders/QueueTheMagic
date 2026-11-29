@@ -247,3 +247,16 @@ a {
 /* Scale up base font size on desktop so all rem-based sizes feel comfortable */
 @media (min-width: 768px)  { html { font-size: 14px; } }
 @media (min-width: 1024px) { html { font-size: 15px; } }
+
+/* ── Admin settings controls ─────────────────────── */
+@layer components {
+  .ctl {
+    @apply rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:border-green-500 focus:ring-1 focus:ring-green-500/30 focus:outline-none disabled:opacity-50;
+  }
+  .ctl-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+  .btn-sec {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-gray-700 bg-gray-800 px-3 py-1.5 text-sm text-gray-200 transition hover:border-gray-600 hover:bg-gray-700 disabled:opacity-40;
+  }
+}

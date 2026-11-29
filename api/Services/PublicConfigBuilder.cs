@@ -24,6 +24,7 @@ public static class PublicConfigBuilder {
             config.SeasonEnd?.ToString("yyyy-MM-dd"),
             config.ShowSupporters,
             config.ListenEnabled,
-            config.GuestPassesEnabled);
+            config.GuestPassesEnabled,
+            ScheduleHelper.UpcomingSpecialDates(config));
     }
 }

@@ -151,6 +151,10 @@ namespace XlightsQueue.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DateOverridesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DefaultPlaylistName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -269,6 +273,7 @@ namespace XlightsQueue.Migrations
                             AutoPlayDefault = true,
                             BumpCost = 1.00m,
                             CloseSequence = "",
+                            DateOverridesJson = "[]",
                             DefaultPlaylistName = "",
                             DefaultTheme = "dark",
                             DonateCost = 5.00m,

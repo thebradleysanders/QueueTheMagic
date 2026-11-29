@@ -83,6 +83,7 @@ public class AdminController(
         config.IdleEnabled = updated.IdleEnabled;
         config.IdleScheduleJson = string.IsNullOrWhiteSpace(updated.IdleScheduleJson) || updated.IdleScheduleJson.Length > 8000
             ? "[]" : updated.IdleScheduleJson;
+        config.DateOverridesJson = CleanOverrides(updated.DateOverridesJson);
         config.MaxSongsPerWindow = updated.MaxSongsPerWindow;
         config.RateLimitWindowMinutes = updated.RateLimitWindowMinutes;
         config.DefaultTheme = updated.DefaultTheme;
@@ -176,6 +177,33 @@ public class AdminController(
         var config = await showControl.SetModeAsync(request.Mode, "admin");
         if (config == null) return BadRequest(new { error = "Show mode must be auto, on or off." });
         return Ok(new { mode = config.ShowMode });
+    }
+
+    /// <summary>
+    /// Keeps valid special dates only: one per date, known modes, short text, sorted. Dates more than a
+    /// week old are dropped so the list doesn't grow forever.
+    /// </summary>
+    private static string CleanOverrides(string? json) {
+        static string Cut(string? v, int max) => (v ?? string.Empty).Trim() is var t && t.Length > max ? t[..max] : t;
+        var cutoff = DateOnly.FromDateTime(DateTime.Now).AddDays(-7);
+        var clean = ScheduleHelper.ParseOverrides(json)
+            .Where(o => DateOnly.TryParseExact(o.Date, "yyyy-MM-dd", out var d) && d >= cutoff)
+            .GroupBy(o => o.Date).Select(g => g.Last())
+            .OrderBy(o => o.Date)
+            .Take(100)
+            .Select(o => o with {
+                Label = Cut(o.Label, 60),
+                Show = o.Show is "closed" or "hours" ? o.Show : "weekly",
+                ShowStart = Cut(o.ShowStart, 20), ShowEnd = Cut(o.ShowEnd, 20),
+                Idle = o.Idle is "off" or "custom" ? o.Idle : "weekly",
+                IdlePlaylist = Cut(o.IdlePlaylist, 200),
+                IdleType = o.IdleType == "sequence" ? "sequence" : "playlist",
+                IdleStart = Cut(o.IdleStart, 20), IdleEnd = Cut(o.IdleEnd, 20),
+                ShowStartOffset = Math.Clamp(o.ShowStartOffset, -240, 240), ShowEndOffset = Math.Clamp(o.ShowEndOffset, -240, 240),
+                IdleStartOffset = Math.Clamp(o.IdleStartOffset, -240, 240), IdleEndOffset = Math.Clamp(o.IdleEndOffset, -240, 240)
+            })
+            .ToList();
+        return JsonSerializer.Serialize(clean, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
     // Only http(s) links are allowed so a stored "javascript:" URL can never run in a visitor's browser.
@@ -526,6 +554,17 @@ public class AdminController(
     [HttpGet("fpp/playlists")]
     public async Task<IActionResult> GetFppPlaylists() =>
         Ok(await fppService.GetPlaylistsAsync());
+
+    [Authorize]
+    [HttpPost("fpp/test")]
+    public async Task<IActionResult> TestFpp([FromBody] FppTestRequest request) {
+        var address = (request.Address ?? string.Empty).Trim();
+        // host, IPv4/IPv6 or host:port only, never a path
+        if (address.Length is 0 or > 100 || !System.Text.RegularExpressions.Regex.IsMatch(address, @"^[A-Za-z0-9.\-:\[\]]+$"))
+            return BadRequest(new { error = "Enter an address like 192.168.1.100 or fpp.local." });
+        var r = await fppService.TestAddressAsync(address);
+        return Ok(new { ok = r.Ok, status = r.Status, version = r.Version, playlists = r.Playlists, sequences = r.Sequences, error = r.Error });
+    }
 
     [Authorize]
     [HttpGet("fpp/sequences")]

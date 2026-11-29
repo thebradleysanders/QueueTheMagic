@@ -16,6 +16,7 @@ export const useShowStore = defineStore('show', () => {
         donateCost: 5.0,
         isOpen: true,
         showSchedule: [],
+        specialDates: [],
         isSeasonActive: true,
         offSeasonMessage: '',
         stripePublishableKey: ''

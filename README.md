@@ -26,7 +26,7 @@ I have solved this with a simple self-hosted website users can access from socia
 <sub>Reports, split into Money, Audience and Songs</sub>
 
 ![Config: season dates and weekly schedule](docs/screenshots/admin-config.png)
-<sub>Config, grouped into five sections. The Automatic / Force on / Force off switch is always at the top</sub>
+<sub>Config, grouped into sections. The Automatic / Force on / Force off switch is always at the top</sub>
 
 ![Playlists: reorder playlists and songs](docs/screenshots/admin-playlists.png)
 <sub>Reorder playlists and songs with the arrows or by dragging</sub>
@@ -48,6 +48,7 @@ I have solved this with a simple self-hosted website users can access from socia
 - **Season start/end dates** plus a weekly schedule. Nothing plays or can be requested outside them
 - **Manual override** (Automatic / Force on / Force off) in the admin, or by MQTT
 - **Idle playlists**: a static look (candy cane, warm white...) for each day of the week while the show is closed
+- **Special dates**: change the hours or idle look for one day (Christmas Eve, a night off) without touching the weekly schedule
 - Schedule hours can be clock times or **Dawn / Sunrise / Sunset / Dusk** (with FPP offsets), and overnight windows work
 - **Friends & family passes**: give people a personal code to sign in, see the show before it opens and pick songs for free, any time
 - Reorder playlists and songs, hide playlists, rename songs
@@ -106,12 +107,12 @@ docker compose up -d
 
 1. Open `http://your-server-ip` and the public site is live
 2. Go to `http://your-server-ip/admin` and log in with your `AdminPassword`
-3. In **Config → Falcon Player (FPP)**:
-   - Verify the FPP Address matches your player
-   - Click **Import Playlists** and **Import Sequences** to sync your FPP library
-   - Select your **Default Playlist** from the dropdown
-4. In **Config → Show & schedule**, set the **season start and end dates**. Leave the switch on **Automatic**
-5. Set your **weekly show schedule** (or click **Import from FPP**). If it uses Dusk or Sunset times, enter your latitude and longitude
+3. In **Config → Lights & playback**:
+   - Enter your FPP address and click **Test connection**
+   - Click **Playlists** and **Sequences** under *Import from FPP* to sync your FPP library
+   - Pick your **Default playlist**
+4. In **Config → Schedule**, set the **first and last night** of the season. Leave the switch on **Automatic**
+5. Set your **weekly show hours** (or click **Import from FPP**). If they use Dusk or Sunset, enter your latitude and longitude
 6. Set your site name, FM station, pricing and (optionally) a **season donation goal**
 7. Click **Save changes** (it appears at the bottom once you edit something)
 8. Optional: turn on [Listen live](docs/LISTEN.md), [MQTT](docs/MQTT.md), and create [friends & family passes](#friends--family)
@@ -174,9 +175,13 @@ The default playlist only starts when the season is open **and** inside the week
 
 ### Idle playlists
 
-For the hours around the show, pick a static look per day in **Admin → Config → Show & schedule → Idle playlists**: any FPP playlist, or a single sequence that loops. Give each day its hours (from Sunset, Dusk or a set time, until a set time; past midnight works) and use **Every day** to copy one day to the whole week.
+For the hours around the show, pick a static look per day in **Admin → Config → Lights & playback → Idle playlists**: any FPP playlist, or a single sequence that loops. Give each day its hours (from Sunset, Dusk or a set time, until a set time; past midnight works) and use **All nights** to copy one night to the whole week.
 
 The idle look plays during the season, inside its hours, whenever the show is closed: before the show opens and after it closes. When the show opens it stops at once (then the open sequence and the default playlist play); when the show closes it comes back after the lead-out and close sequence. At the end of its hours it finishes the current loop (and the playlist's lead-out) and the lights go dark. Force off turns it off too.
+
+### Special dates
+
+For one-off changes (late hours on Christmas Eve, a night off for a storm or a party) add a date in **Admin → Config → Schedule → Special dates**. For each date pick the show (**Normal**, **Special hours** or **Closed**) and the idle look (**Normal**, **Special look** with its own hours, or **Off**). A special date wins over the weekly schedule for that day only. Upcoming dates with changed hours are listed on the public Info page.
 
 ### Friends & family
 
@@ -255,7 +260,7 @@ docker run --rm -v qtm-data:/data -v $(pwd):/backup alpine \
 
 QueueTheMagic communicates directly with your Falcon Player over HTTP. Make sure:
 
-- FPP is reachable from the Docker host at the IP set in the admin (**Falcon Player (FPP)** section)
+- FPP is reachable from the Docker host at the IP set in the admin (**Config → Lights & playback**, where **Test connection** checks it)
 - FPP API is enabled (it is by default on all FPP installs)
 - After adding or removing sequences in FPP, click **Import Playlists** / **Import Sequences** in the admin config to re-sync. New items are added to the end of your display order
 
@@ -274,7 +279,7 @@ Each requested song is played on its own, so FPP would run a playlist's **lead-i
 
 Nothing to configure in QueueTheMagic. Edit the lead-in and lead-out on each playlist in FPP.
 
-You can also set a **show open sequence** and **show close sequence** in **Admin → Config → Falcon Player**. They play once when the show opens (season start, show hours begin, or the override is turned on) and once when it closes: the open sequence before any playlist lead-in, the close sequence after the lead-out. They are not replayed if the app restarts mid-show.
+You can also set a **show open sequence** and **show close sequence** in **Admin → Config → Lights & playback → Show open and close**. They play once when the show opens (season start, show hours begin, or the override is turned on) and once when it closes: the open sequence before any playlist lead-in, the close sequence after the lead-out. They are not replayed if the app restarts mid-show.
 
 
 ---

@@ -40,7 +40,7 @@ public static class ScheduleHelper {
     public static bool IsOpen(ShowConfig config, DateTime? now = null) => config.ShowMode switch {
         ModeOn => true,
         ModeOff => false,
-        _ => IsWithinSchedule(config.ShowScheduleJson, config.Latitude, config.Longitude, now ?? DateTime.Now)
+        _ => IsWithinSchedule(config, now ?? DateTime.Now)
     };
 
     /// <summary>Season is running AND the show is inside its hours. Used for gating requests and playback.</summary>
@@ -49,7 +49,8 @@ public static class ScheduleHelper {
     /// <summary>True if the schedule uses Dawn/Sunrise/Sunset/Dusk but no location is set to work them out.</summary>
     public static bool NeedsLocation(ShowConfig config) {
         if (config.Latitude != null && config.Longitude != null) return false;
-        return ParseSchedule(config.ShowScheduleJson).Any(e => e.Enabled && (SunTimes.IsSunLabel(e.Start) || SunTimes.IsSunLabel(e.End)));
+        return ParseSchedule(config.ShowScheduleJson).Any(e => e.Enabled && (SunTimes.IsSunLabel(e.Start) || SunTimes.IsSunLabel(e.End)))
+            || ParseOverrides(config.DateOverridesJson).Any(o => o.Show == "hours" && (SunTimes.IsSunLabel(o.ShowStart) || SunTimes.IsSunLabel(o.ShowEnd)));
     }
 
     private static List<ShowScheduleEntryDto> ParseSchedule(string? json) {
@@ -57,22 +58,45 @@ public static class ScheduleHelper {
         try { return JsonSerializer.Deserialize<List<ShowScheduleEntryDto>>(json, _jsonOpts) ?? []; } catch { return []; }
     }
 
+    public static List<DateOverrideDto> ParseOverrides(string? json) {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<List<DateOverrideDto>>(json, _jsonOpts) ?? []; } catch { return []; }
+    }
+
+    private static DateOverrideDto? OverrideFor(List<DateOverrideDto> overrides, DateOnly date) {
+        var key = date.ToString("yyyy-MM-dd");
+        return overrides.FirstOrDefault(o => o.Date == key);
+    }
+
     /// <summary>
-    /// Is <paramref name="now"/> inside the weekly schedule? No schedule means always open.
+    /// The show's window on a date: a special date wins over the weekly schedule. No weekly schedule at
+    /// all means open all day (unless a special date says otherwise). Null = closed that day.
+    /// </summary>
+    private static (TimeOnly Start, TimeOnly End)? ShowWindowFor(ShowConfig config, List<ShowScheduleEntryDto> schedule,
+        List<DateOverrideDto> overrides, DateOnly date) {
+        if (OverrideFor(overrides, date) is { } o && o.Show != "weekly") {
+            if (o.Show != "hours") return null; // closed
+            return Resolve(o.ShowStart, o.ShowStartOffset, o.ShowEnd, o.ShowEndOffset, date, config.Latitude, config.Longitude);
+        }
+        if (schedule.Count == 0) return (TimeOnly.MinValue, TimeOnly.MaxValue);
+        return WindowFor(schedule, date, config.Latitude, config.Longitude);
+    }
+
+    /// <summary>
+    /// Is <paramref name="now"/> inside the show hours (special dates first, then the weekly schedule)?
     /// Handles overnight windows (a Monday 17:00 to 01:00 window is still open at 00:30 Tuesday),
     /// "24:00" ends, and sun-relative times with offsets. A sun-relative time that can't be worked out
     /// (no location set) counts as closed, so the default playlist never runs outside the real schedule.
     /// </summary>
-    public static bool IsWithinSchedule(string? scheduleJson, double? lat, double? lon, DateTime now) {
-        var schedule = ParseSchedule(scheduleJson);
-        if (schedule.Count == 0) return true;
-
+    public static bool IsWithinSchedule(ShowConfig config, DateTime now) {
+        var schedule = ParseSchedule(config.ShowScheduleJson);
+        var overrides = ParseOverrides(config.DateOverridesJson);
         var today = DateOnly.FromDateTime(now);
         var time = TimeOnly.FromDateTime(now);
 
         // Today's window, then yesterday's window if it ran past midnight.
-        if (WindowFor(schedule, today, lat, lon) is { } w && Inside(w, time)) return true;
-        if (WindowFor(schedule, today.AddDays(-1), lat, lon) is { } y && y.Start > y.End && time <= y.End) return true;
+        if (ShowWindowFor(config, schedule, overrides, today) is { } w && Inside(w, time)) return true;
+        if (ShowWindowFor(config, schedule, overrides, today.AddDays(-1)) is { } y && y.Start > y.End && time <= y.End) return true;
         return false;
     }
 
@@ -97,6 +121,16 @@ public static class ScheduleHelper {
         try { return JsonSerializer.Deserialize<List<IdleScheduleEntryDto>>(json, _jsonOpts) ?? []; } catch { return []; }
     }
 
+    /// <summary>The idle look for a date: a special date wins over the weekly idle schedule. Null = none.</summary>
+    private static IdleScheduleEntryDto? IdleFor(List<IdleScheduleEntryDto> weekly, List<DateOverrideDto> overrides, DateOnly date) {
+        if (OverrideFor(overrides, date) is { } o && o.Idle != "weekly") {
+            if (o.Idle != "custom" || string.IsNullOrWhiteSpace(o.IdlePlaylist)) return null; // off
+            return new IdleScheduleEntryDto(date.DayOfWeek.ToString(), o.IdleStart, o.IdleEnd, true, o.IdlePlaylist,
+                o.IdleType == "sequence" ? "sequence" : "playlist", o.IdleStartOffset, o.IdleEndOffset);
+        }
+        return weekly.FirstOrDefault(e => e.Day == date.DayOfWeek.ToString() && e.Enabled && !string.IsNullOrWhiteSpace(e.Playlist));
+    }
+
     /// <summary>
     /// The idle look that should be playing right now, or null. Idle playlists run during the season
     /// (Automatic mode only: "Force off" means lights off) inside that day's idle hours, whenever the
@@ -107,19 +141,29 @@ public static class ScheduleHelper {
         var now = at ?? DateTime.Now;
         if (!IsSeasonActive(config, now) || IsOpen(config, now)) return null;
 
-        var schedule = ParseIdleSchedule(config.IdleScheduleJson)
-            .Where(e => e.Enabled && !string.IsNullOrWhiteSpace(e.Playlist)).ToList();
+        var weekly = ParseIdleSchedule(config.IdleScheduleJson);
+        var overrides = ParseOverrides(config.DateOverridesJson);
         var today = DateOnly.FromDateTime(now);
         var time = TimeOnly.FromDateTime(now);
-        IdleScheduleEntryDto? For(DateOnly d) => schedule.FirstOrDefault(e => e.Day == d.DayOfWeek.ToString());
 
-        if (For(today) is { } t && Resolve(t.Start, t.StartOffset, t.End, t.EndOffset, today, config.Latitude, config.Longitude) is { } w && Inside(w, time))
+        if (IdleFor(weekly, overrides, today) is { } t && Resolve(t.Start, t.StartOffset, t.End, t.EndOffset, today, config.Latitude, config.Longitude) is { } w && Inside(w, time))
             return t;
         var yesterday = today.AddDays(-1);
-        if (For(yesterday) is { } y && Resolve(y.Start, y.StartOffset, y.End, y.EndOffset, yesterday, config.Latitude, config.Longitude) is { } yw
+        if (IdleFor(weekly, overrides, yesterday) is { } y && Resolve(y.Start, y.StartOffset, y.End, y.EndOffset, yesterday, config.Latitude, config.Longitude) is { } yw
             && yw.Start > yw.End && time <= yw.End)
             return y;
         return null;
+    }
+
+    /// <summary>Special dates that change the show hours, from today on (for the public Info page).</summary>
+    public static List<SpecialDateDto> UpcomingSpecialDates(ShowConfig config, DateTime? at = null) {
+        var today = DateOnly.FromDateTime(at ?? DateTime.Now);
+        return ParseOverrides(config.DateOverridesJson)
+            .Where(o => o.Show is "closed" or "hours" && DateOnly.TryParse(o.Date, out var d) && d >= today && d <= today.AddDays(60))
+            .OrderBy(o => o.Date)
+            .Take(20)
+            .Select(o => new SpecialDateDto(o.Date, o.Label, o.Show == "closed", o.Show == "hours" ? o.ShowStart : "", o.Show == "hours" ? o.ShowEnd : ""))
+            .ToList();
     }
 
     private static TimeOnly? ResolveTime(string? text, int offsetMinutes, DateOnly date, double? lat, double? lon) {
