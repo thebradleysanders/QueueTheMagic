@@ -3,6 +3,11 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.23]
+
+### Fixed
+- **"Listen on your phone" failed with "The audio connection dropped"** on any browser where you were signed in to Admin (introduced in 1.0.22). Listening works again, and you still aren't counted in the stats.
+
 ## [1.0.22]
 
 ### Added

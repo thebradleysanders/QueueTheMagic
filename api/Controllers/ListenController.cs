@@ -20,7 +20,10 @@ public class ListenController(AudioRelayService relay, IDbContextFactory<AppDbCo
 
     [EnableRateLimiting("listen")]
     [Route("ws")]
-    public async Task Stream([FromQuery(Name = "t")] string? deviceToken, [FromQuery(Name = "admin")] bool isAdmin = false) {
+    public async Task Stream([FromQuery(Name = "t")] string? deviceToken, [FromQuery(Name = "admin")] string? admin = null) {
+        // A signed-in admin listens without being counted. Parsed by hand: a bool parameter would
+        // answer anything but "true"/"false" with a 400 and the audio would never connect.
+        var isAdmin = admin is "1" or "true";
         if (!HttpContext.WebSockets.IsWebSocketRequest) {
             HttpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
