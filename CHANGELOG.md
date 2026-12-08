@@ -3,6 +3,11 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.24]
+
+### Added
+- **Audience numbers per day** (Admin, Reports, Audience): a "Per day" table with visits, unique devices, Listen live sessions and cheers for each day, with totals. Choose the last 7, 30 or 90 days, a year, or everything stored. Days are counted in UTC.
+
 ## [1.0.23]
 
 ### Fixed

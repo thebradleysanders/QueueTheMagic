@@ -21,6 +21,10 @@
     const activeTab = ref('queue');
     const cfgTab = ref('schedule');
     const repTab = ref('money');
+    const audienceRange = ref(30); // days of the per-day table; 0 = everything stored
+    const audienceTotals = computed(() => admin.audienceDays.reduce((t, d) => ({
+        visits: t.visits + d.visits, listens: t.listens + d.listens, cheers: t.cheers + d.cheers
+    }), { visits: 0, listens: 0, cheers: 0 }));
     const repSections = [
         { key: 'money', label: 'Money', hint: 'Donations and supporters' },
         { key: 'audience', label: 'Audience', hint: 'Visits and Listen live' },
@@ -74,7 +78,7 @@
     const songSaving = ref({}); // songId → bool
 
     onMounted(async () => {
-        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchRequestHistory(), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences(), admin.fetchFppPlaylists()]);
+        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchRequestHistory(), admin.fetchAudienceDays(audienceRange.value), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences(), admin.fetchFppPlaylists()]);
         loadWorkingCopy();
         diagInterval.value = setInterval(() => admin.fetchDiagnostics(), 5000);
     });
@@ -501,16 +505,42 @@
                     </div>
                 </div>
                     </div>
-                    <div v-if="admin.reports" class="rounded-xl border border-gray-800 bg-gray-900 p-5">
+                    <div class="rounded-xl border border-gray-800 bg-gray-900 p-5">
                         <div class="mb-3 flex items-center justify-between gap-3">
-                            <h3 class="text-sm font-semibold tracking-wide text-gray-300 uppercase">Cheers per day</h3>
-                            <span class="text-sm font-bold text-yellow-400">{{ admin.reports.dailyStats.reduce((s, d) => s + d.cheers, 0) }} in 30 days</span>
+                            <h3 class="text-sm font-semibold tracking-wide text-gray-300 uppercase">Per day</h3>
+                            <select v-model.number="audienceRange" @change="admin.fetchAudienceDays(audienceRange)" class="rounded-lg border border-gray-700 bg-gray-800 px-2 py-1 text-xs text-gray-200">
+                                <option :value="7">Last 7 days</option>
+                                <option :value="30">Last 30 days</option>
+                                <option :value="90">Last 90 days</option>
+                                <option :value="365">Last year</option>
+                                <option :value="0">Everything</option>
+                            </select>
                         </div>
-                        <div v-if="!admin.reports.dailyStats.some(d => d.cheers)" class="py-6 text-center text-sm text-gray-500">No cheers yet.</div>
-                        <div v-else class="max-h-72 divide-y divide-gray-800 overflow-y-auto">
-                            <div v-for="d in [...admin.reports.dailyStats].reverse().filter(d => d.cheers)" :key="d.date" class="flex items-center justify-between py-2 text-sm">
-                                <span class="text-gray-300">{{ new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) }}</span>
-                                <span class="text-gray-100 tabular-nums">{{ d.cheers }}</span>
+                        <p class="mb-3 text-xs text-gray-500">Days are counted in UTC. Everything is kept until you clear stats for a new season.</p>
+                        <div v-if="!admin.audienceDays.length" class="py-6 text-center text-sm text-gray-500">Nothing recorded in this range.</div>
+                        <div v-else class="max-h-96 overflow-y-auto">
+                            <div class="sticky top-0 flex items-center gap-3 bg-gray-900 pb-2 text-xs text-gray-500">
+                                <span class="min-w-0 flex-1">Day</span>
+                                <span class="w-14 text-right">Visits</span>
+                                <span class="w-14 text-right">Devices</span>
+                                <span class="w-14 text-right">Listens</span>
+                                <span class="w-14 text-right">Cheers</span>
+                            </div>
+                            <div class="divide-y divide-gray-800">
+                                <div v-for="d in admin.audienceDays" :key="d.date" class="flex items-center gap-3 py-2 text-sm tabular-nums">
+                                    <span class="min-w-0 flex-1 text-gray-300">{{ new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) }}</span>
+                                    <span class="w-14 text-right text-gray-100">{{ d.visits }}</span>
+                                    <span class="w-14 text-right text-gray-400">{{ d.devices }}</span>
+                                    <span class="w-14 text-right text-gray-100">{{ d.listens }}</span>
+                                    <span class="w-14 text-right text-yellow-400">{{ d.cheers }}</span>
+                                </div>
+                            </div>
+                            <div class="mt-1 flex items-center gap-3 border-t border-gray-700 pt-2 text-sm font-semibold tabular-nums">
+                                <span class="min-w-0 flex-1 text-gray-300">Total</span>
+                                <span class="w-14 text-right text-white">{{ audienceTotals.visits }}</span>
+                                <span class="w-14" />
+                                <span class="w-14 text-right text-white">{{ audienceTotals.listens }}</span>
+                                <span class="w-14 text-right text-yellow-400">{{ audienceTotals.cheers }}</span>
                             </div>
                         </div>
                     </div>

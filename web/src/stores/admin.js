@@ -56,6 +56,13 @@ export const useAdminStore = defineStore('admin', () => {
         if (row) row.name = null;
     }
 
+    const audienceDays = ref([]);
+    /** Per-day visits, listens and cheers. days = 0 for everything stored. */
+    async function fetchAudienceDays(days = 0) {
+        const { data } = await axios.get('/api/admin/audience-days', { params: { days }, headers: authHeaders() });
+        audienceDays.value = data;
+    }
+
     const requestHistory = ref([]);
     async function fetchRequestHistory() {
         const { data } = await axios.get('/api/admin/requests', { headers: authHeaders() });
@@ -198,6 +205,8 @@ export const useAdminStore = defineStore('admin', () => {
         ratings,
         requestHistory,
         fetchRequestHistory,
+        audienceDays,
+        fetchAudienceDays,
         login,
         logout,
         fetchConfig,

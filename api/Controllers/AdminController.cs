@@ -294,6 +294,33 @@ public class AdminController(
                 relay.ListenerCount)));
     }
 
+    /// <summary>Visits, listens and cheers for every day that has any, newest first. days=0 means everything stored.</summary>
+    [Authorize]
+    [HttpGet("audience-days")]
+    public async Task<IActionResult> GetAudienceDays([FromQuery] int days = 0) {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var since = days > 0 ? DateTime.UtcNow.Date.AddDays(1 - days) : DateTime.MinValue;
+
+        var visits = await db.Visits.Where(v => v.CreatedAt >= since)
+            .Select(v => new { v.SessionToken, v.CreatedAt }).ToListAsync();
+        var listens = await db.ListenSessions.Where(l => l.StartedAt >= since)
+            .Select(l => new { l.SessionToken, l.StartedAt }).ToListAsync();
+        var cheers = await db.Cheers.Where(c => c.CreatedAt >= since).Select(c => c.CreatedAt).ToListAsync();
+
+        var dates = visits.Select(v => v.CreatedAt.Date)
+            .Concat(listens.Select(l => l.StartedAt.Date))
+            .Concat(cheers.Select(c => c.Date))
+            .Distinct().OrderByDescending(d => d);
+
+        return Ok(dates.Select(date => new AudienceDayDto(
+            date.ToString("yyyy-MM-dd"),
+            visits.Count(v => v.CreatedAt.Date == date),
+            visits.Where(v => v.CreatedAt.Date == date).Select(v => v.SessionToken).Distinct().Count(),
+            listens.Count(l => l.StartedAt.Date == date),
+            listens.Where(l => l.StartedAt.Date == date).Select(l => l.SessionToken).Distinct().Count(),
+            cheers.Count(c => c.Date == date))));
+    }
+
     /// <summary>
     /// Clean slate for a new season: clears visitor and Listen-live stats, the cheer counter and live
     /// activity feed, the donation/supporters history (and so the donation goal and revenue reports),

@@ -127,6 +127,8 @@ public record ReportsDto(
 public record ListenStatsDto(int Sessions, int Devices, int SessionsToday, long TotalSeconds, int AverageSeconds, int PeakConcurrent, int ListeningNow);
 
 public record DailyStatDto(string Date, decimal Donations, int SongsQueued, int Visits, int Devices, int Listens, int Cheers = 0);
+/// <summary>One day of audience numbers for the Audience report's table (UTC days, newest first).</summary>
+public record AudienceDayDto(string Date, int Visits, int Devices, int Listens, int ListenDevices, int Cheers);
 public record VisitRequest(string SessionToken);
 
 public record SongAdminDto(int Id, string Title, string Artist, string Filename, int DurationSeconds);
