@@ -137,7 +137,9 @@ export const useListenStore = defineStore('listen', () => {
         const proto = location.protocol === 'https:' ? 'wss' : 'ws';
         // Anonymous per-browser id so the admin can see how many different people listen
         const device = encodeURIComponent(useSessionStore().sessionToken);
-        ws = new WebSocket(`${proto}://${location.host}/api/listen/ws?t=${device}`);
+        // A signed-in admin can still listen, but isn't counted in the stats
+        const isAdmin = !!localStorage.getItem('adminToken');
+        ws = new WebSocket(`${proto}://${location.host}/api/listen/ws?t=${device}${isAdmin ? '&admin=1' : ''}`);
         ws.binaryType = 'arraybuffer';
         ws.onmessage = e => {
             if (typeof e.data === 'string' || !decoder) return; // first message is just the format

@@ -31,9 +31,11 @@
     const sessionStore = useSessionStore();
     useSignalR();
 
-    // Count one visit per page load (the server merges re-opens within 30 min). Never for admin pages.
+    // Count one visit per page load (the server merges re-opens within 30 min).
+    // Never for admin pages, or for a browser where the admin is signed in.
     function recordVisit() {
         if (window.location.pathname.startsWith('/admin')) return;
+        if (localStorage.getItem('adminToken')) return;
         axios.post('/api/show/visit', { sessionToken: sessionStore.sessionToken }).catch(() => {});
     }
     useTheme();

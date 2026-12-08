@@ -331,6 +331,7 @@ public class QueueManagerService(
                     _rigPlaylist = songList;
                 }
                 _leadOutDue = null;
+                _gracefulPending = false;
 
                 await fppService.StartSequenceAsync(nextPending.Song.Filename, nextPending.Song.MediaFilename, leadIn);
                 RecordCommand();
@@ -364,6 +365,7 @@ public class QueueManagerService(
             if (willAutoplay) {
                 _rigPlaylist = config.DefaultPlaylistName;
                 _leadOutDue = null;
+                _gracefulPending = false;
                 if (_resume is { } r && string.Equals(r.Playlist, config.DefaultPlaylistName, StringComparison.OrdinalIgnoreCase)) {
                     logger.LogInformation("Resuming default playlist '{Name}' at item {Item}", config.DefaultPlaylistName, r.Item);
                     await fppService.StartPlaylistAtItemAsync(config.DefaultPlaylistName, r.Item);

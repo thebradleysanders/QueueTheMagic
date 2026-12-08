@@ -74,7 +74,7 @@
     const songSaving = ref({}); // songId → bool
 
     onMounted(async () => {
-        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences(), admin.fetchFppPlaylists()]);
+        await Promise.all([admin.fetchReports(), admin.fetchSupporters(), admin.fetchRequestHistory(), admin.fetchGuests(), admin.fetchRatings(), admin.fetchConfig(), admin.fetchDiagnostics(), admin.fetchPlaylists(), admin.fetchFppSequences(), admin.fetchFppPlaylists()]);
         loadWorkingCopy();
         diagInterval.value = setInterval(() => admin.fetchDiagnostics(), 5000);
     });
@@ -313,6 +313,14 @@
                 borderColor: '#4ade80',
                 backgroundColor: 'rgba(74,222,128,0.1)',
                 tension: 0.3
+            },
+            {
+                type: 'line',
+                label: 'Cheers',
+                data: admin.reports?.dailyStats.map(d => d.cheers) ?? [],
+                borderColor: '#fbbf24',
+                backgroundColor: 'rgba(251,191,36,0.1)',
+                tension: 0.3
             }
         ]
     }));
@@ -487,11 +495,24 @@
 
                     <div v-if="admin.reports">
                 <div class="rounded-xl border border-gray-800 bg-gray-900 p-5">
-                    <p class="mb-4 text-sm text-gray-400">Visits, Unique Devices &amp; Listen taps (30d)</p>
+                    <p class="mb-4 text-sm text-gray-400">Visits, Unique Devices, Listen taps &amp; Cheers (30d)</p>
                     <div class="h-48">
                         <Bar :data="visitsChartData" :options="chartOptions" />
                     </div>
                 </div>
+                    </div>
+                    <div v-if="admin.reports" class="rounded-xl border border-gray-800 bg-gray-900 p-5">
+                        <div class="mb-3 flex items-center justify-between gap-3">
+                            <h3 class="text-sm font-semibold tracking-wide text-gray-300 uppercase">Cheers per day</h3>
+                            <span class="text-sm font-bold text-yellow-400">{{ admin.reports.dailyStats.reduce((s, d) => s + d.cheers, 0) }} in 30 days</span>
+                        </div>
+                        <div v-if="!admin.reports.dailyStats.some(d => d.cheers)" class="py-6 text-center text-sm text-gray-500">No cheers yet.</div>
+                        <div v-else class="max-h-72 divide-y divide-gray-800 overflow-y-auto">
+                            <div v-for="d in [...admin.reports.dailyStats].reverse().filter(d => d.cheers)" :key="d.date" class="flex items-center justify-between py-2 text-sm">
+                                <span class="text-gray-300">{{ new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) }}</span>
+                                <span class="text-gray-100 tabular-nums">{{ d.cheers }}</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -514,6 +535,22 @@
                         <Bar :data="queueChartData" :options="chartOptions" />
                     </div>
                 </div>
+                    </div>
+                    <div class="rounded-xl border border-gray-800 bg-gray-900 p-5">
+                        <div class="mb-3 flex items-center justify-between gap-3">
+                            <h3 class="text-sm font-semibold tracking-wide text-gray-300 uppercase">Request history</h3>
+                            <button @click="admin.fetchRequestHistory()" class="rounded-lg bg-gray-800 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-700">Refresh</button>
+                        </div>
+                        <p class="mb-3 text-xs text-gray-500">Latest 200 requested songs, newest first.</p>
+                        <div v-if="!admin.requestHistory.length" class="py-6 text-center text-sm text-gray-500">No requests yet.</div>
+                        <div v-else class="max-h-96 divide-y divide-gray-800 overflow-y-auto">
+                            <div v-for="r in admin.requestHistory" :key="r.id" class="flex items-center gap-3 py-2 text-sm">
+                                <span class="min-w-0 flex-1 truncate text-gray-100">{{ r.title }}<span v-if="r.artist" class="text-gray-500"> · {{ r.artist }}</span></span>
+                                <span class="hidden w-20 shrink-0 text-xs text-gray-500 sm:block">{{ r.isGuest ? 'Guest pass' : r.paid ? 'Paid' : 'Free' }}</span>
+                                <span class="w-16 shrink-0 text-xs text-gray-400">{{ r.status }}</span>
+                                <span class="w-28 shrink-0 text-right text-xs text-gray-500">{{ new Date(r.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }}</span>
+                            </div>
+                        </div>
                     </div>
                     <div>
                     <!-- Song Ratings section -->

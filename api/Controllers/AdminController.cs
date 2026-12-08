@@ -146,6 +146,17 @@ public class AdminController(
     [HttpGet("listen/status")]
     public IActionResult ListenStatus() => Ok(new { live = relay.IsLive, listeners = relay.ListenerCount, port = relay.RtpPort });
 
+    /// <summary>Every requested song, newest first, with when it was requested.</summary>
+    [Authorize]
+    [HttpGet("requests")]
+    public async Task<IActionResult> GetRequestHistory() {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var rows = await db.QueueItems.OrderByDescending(q => q.CreatedAt).Take(200)
+            .Select(q => new { q.Id, q.Song.Title, q.Song.Artist, q.Status, q.IsGuest, Paid = q.DonationId != null, q.CreatedAt }).ToListAsync();
+        return Ok(rows.Select(q => new RequestHistoryDto(q.Id, q.Title, q.Artist, q.Status.ToString(), q.IsGuest, q.Paid,
+            DateTime.SpecifyKind(q.CreatedAt, DateTimeKind.Utc))));
+    }
+
     /// <summary>Every payment with its public name, for moderating the supporters list.</summary>
     [Authorize]
     [HttpGet("supporters")]
@@ -240,6 +251,8 @@ public class AdminController(
         var visits = await db.Visits.Where(v => v.CreatedAt >= since)
             .Select(v => new { v.SessionToken, v.CreatedAt }).ToListAsync();
 
+        var cheers = await db.Cheers.Where(c => c.CreatedAt >= since).Select(c => c.CreatedAt).ToListAsync();
+
         var listens = await db.ListenSessions.Where(l => l.StartedAt >= since)
             .Select(l => new { l.SessionToken, l.StartedAt, l.Seconds, l.ListenersAtStart }).ToListAsync();
 
@@ -261,7 +274,8 @@ public class AdminController(
                 queueItems.Count(q => q.CreatedAt.Date == date),
                 visits.Count(v => v.CreatedAt.Date == date),
                 visits.Where(v => v.CreatedAt.Date == date).Select(v => v.SessionToken).Distinct().Count(),
-                listens.Count(l => l.StartedAt.Date == date)
+                listens.Count(l => l.StartedAt.Date == date),
+                cheers.Count(c => c.Date == date)
             ))
             .OrderBy(d => d.Date)
             .ToList();
@@ -292,6 +306,7 @@ public class AdminController(
         await using var db = await dbFactory.CreateDbContextAsync();
         var visits = await db.Visits.ExecuteDeleteAsync();
         var listens = await db.ListenSessions.ExecuteDeleteAsync();
+        await db.Cheers.ExecuteDeleteAsync();
         var ratings = await db.SongRatings.ExecuteDeleteAsync();
         var history = await db.QueueItems
             .Where(q => q.Status == QueueItemStatus.Played || q.Status == QueueItemStatus.Skipped).ExecuteDeleteAsync();

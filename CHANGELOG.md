@@ -3,6 +3,18 @@
 Every release is published on the [Releases page](../../releases) with the notes below.
 Upgrading: `docker compose pull && docker compose up -d` (database changes are applied automatically).
 
+## [1.0.22]
+
+### Added
+- **Request history** (Admin, Reports, Songs): the latest 200 requested songs with who they came from (guest pass, paid or free), their status and when they were requested.
+- **Cheers per day** (Admin, Reports, Audience): cheers are now saved, so you can see a daily count and the 30-day total, and they appear on the audience chart. Cheers from before this update aren't included.
+
+### Changed
+- **You are no longer counted in the stats while signed in as admin.** Visits and Listen live sessions from a browser where you're logged in to Admin are skipped.
+
+### Fixed
+- **Requests waited for the whole default playlist** when "Interrupt for requested songs" is off. The "stop after the current song" request was only sent for the first request after the app started; every later request had to wait for the playlist to end. Each request now gets it.
+
 ## [1.0.21]
 
 ### Added

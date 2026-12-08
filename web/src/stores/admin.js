@@ -56,6 +56,12 @@ export const useAdminStore = defineStore('admin', () => {
         if (row) row.name = null;
     }
 
+    const requestHistory = ref([]);
+    async function fetchRequestHistory() {
+        const { data } = await axios.get('/api/admin/requests', { headers: authHeaders() });
+        requestHistory.value = data;
+    }
+
     async function fetchListenStatus() {
         const { data } = await axios.get('/api/admin/listen/status', { headers: authHeaders() });
         return data;
@@ -190,6 +196,8 @@ export const useAdminStore = defineStore('admin', () => {
         diagnostics,
         playlists,
         ratings,
+        requestHistory,
+        fetchRequestHistory,
         login,
         logout,
         fetchConfig,

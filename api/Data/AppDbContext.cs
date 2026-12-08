@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ThankYou> ThankYous => Set<ThankYou>();
     public DbSet<SongRating> SongRatings => Set<SongRating>();
     public DbSet<Visit> Visits => Set<Visit>();
+    public DbSet<Cheer> Cheers => Set<Cheer>();
     public DbSet<ListenSession> ListenSessions => Set<ListenSession>();
     public DbSet<GuestPass> GuestPasses => Set<GuestPass>();
 
@@ -44,6 +45,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<ListenSession>().HasIndex(l => l.StartedAt);
         modelBuilder.Entity<GuestPass>().HasIndex(g => g.Code).IsUnique();
+        modelBuilder.Entity<Cheer>().HasIndex(c => c.CreatedAt);
         modelBuilder.Entity<Visit>().HasIndex(v => v.CreatedAt);
         modelBuilder.Entity<Visit>().HasIndex(v => new { v.SessionToken, v.CreatedAt });
     }

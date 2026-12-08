@@ -78,7 +78,7 @@ public class AudioRelayService(IConfiguration configuration, IDbContextFactory<A
     }
 
     /// <summary>Streams audio to one WebSocket until it closes. Returns false if the listener cap is reached.</summary>
-    public async Task ServeAsync(WebSocket socket, string sessionToken, int maxListeners, CancellationToken ct) {
+    public async Task ServeAsync(WebSocket socket, string sessionToken, int maxListeners, CancellationToken ct, bool countInStats = true) {
         if (_listeners.Count >= maxListeners) {
             await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, "full", ct);
             return;
@@ -90,7 +90,7 @@ public class AudioRelayService(IConfiguration configuration, IDbContextFactory<A
             FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true
         });
         _listeners[id] = channel;
-        var sessionId = await StartSessionAsync(sessionToken, _listeners.Count);
+        var sessionId = countInStats ? await StartSessionAsync(sessionToken, _listeners.Count) : null;
         var started = DateTime.UtcNow;
         try {
             // Tell the browser what to expect before any audio.

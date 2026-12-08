@@ -76,7 +76,16 @@ public class CommunityService(
             foreach (var kv in _lastCheer.Where(kv => now - kv.Value > TimeSpan.FromMinutes(5)).ToList())
                 _lastCheer.TryRemove(kv.Key, out _);
 
-        await hub.Clients.All.SendAsync("Cheer", new { cheersToday = total });
+        // Best-effort: a database hiccup must never stop a cheer reaching the show.
+        try {
+            await using var db = await dbFactory.CreateDbContextAsync();
+            db.Cheers.Add(new Models.Cheer { CreatedAt = now });
+            await db.SaveChangesAsync();
+        } catch (Exception ex) {
+            logger.LogWarning("Cheer was not saved for the daily stats: {Message}", ex.Message);
+        }
+
+        await hub.Clients.All.SendAsync("Cheer",new { cheersToday = total });
         await mqtt.PublishAsync("cheer", new { cheersToday = total, timestamp = now });
         return total;
     }

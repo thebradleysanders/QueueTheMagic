@@ -64,6 +64,7 @@ public record CreateGuestPassRequest(string Name);
 public record CheerRequest(string SessionToken);
 public record ActivityDto(string Kind, string? Title, decimal? Amount, DateTime At, string? Name = null);
 public record SupporterDto(string? Name, decimal Amount, string Kind, DateTime At);
+public record RequestHistoryDto(int Id, string Title, string? Artist, string Status, bool IsGuest, bool Paid, DateTime At);
 public record AdminSupporterDto(int Id, string? Name, decimal Amount, string Kind, DateTime At);
 public record CommunityDto(decimal Raised, int Supporters, decimal Goal, string GoalLabel, int CheersToday, int WatchingTonight, IReadOnlyList<ActivityDto> Recent);
 public record SocialLinkDto(string Platform, string Url);
@@ -125,7 +126,7 @@ public record ReportsDto(
 /// <summary>How popular "Listen live" is (last 30 days).</summary>
 public record ListenStatsDto(int Sessions, int Devices, int SessionsToday, long TotalSeconds, int AverageSeconds, int PeakConcurrent, int ListeningNow);
 
-public record DailyStatDto(string Date, decimal Donations, int SongsQueued, int Visits, int Devices, int Listens);
+public record DailyStatDto(string Date, decimal Donations, int SongsQueued, int Visits, int Devices, int Listens, int Cheers = 0);
 public record VisitRequest(string SessionToken);
 
 public record SongAdminDto(int Id, string Title, string Artist, string Filename, int DurationSeconds);
